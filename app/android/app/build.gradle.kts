@@ -196,6 +196,15 @@ android {
     }
 
     signingConfigs {
+        create("agentboxDebug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
+        }
         if (!keyProps.isEmpty) {
             create("release") {
                 storeFile = keyProps.getProperty("storeFile")?.let { file(it) }
@@ -213,13 +222,15 @@ android {
 
     buildTypes {
         debug {
-            // tooling/dev-run.sh installs debug over the release build on a phone, data
-            // kept: Android only allows that with the same key.
+            // Keep the same debug key as the earlier lightweight AgentBox, so the full
+            // build can update it in place; a release key still takes over when configured.
+            signingConfig = signingConfigs.getByName("agentboxDebug")
             if (hasWholeReleaseKey) signingConfig = signingConfigs.getByName("release")
         }
         release {
-            // Use the release key when configured; local builds without key.properties fall back to debug.
-            signingConfig = signingConfigs.getByName(if (keyProps.isEmpty) "debug" else "release")
+            // Use the release key when configured; local builds without key.properties use the
+            // same AgentBox debug key so installs remain signature-compatible.
+            signingConfig = signingConfigs.getByName(if (keyProps.isEmpty) "agentboxDebug" else "release")
             // Ours on top of Flutter's: phone control's privileged process and
             // its TLS libraries are reached by class name (see the file).
             proguardFiles("proguard-rules.pro")
