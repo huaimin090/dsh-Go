@@ -1,12 +1,16 @@
 # 怀民 AgentBox / dsh-Go 调试 APK 自动构建（arm64）
 # 位置：fork 仓库的 .github/workflows/build-debug-apk.yml
-# 依据上游 tooling/build-apk.sh、.github/workflows/ci.yml、release-apk.yml、
-# phone-delay-benchmark.yml 逐一核对后修正：
+#
+# 流水线拆成两个 job：
+#   runtime：只跑 runtime/build-runtime.sh arm64-v8a，校验后上传 runtime-arm64-v8a 工件。
+#   apk：先下载 runtime 工件，再用 Flutter / Gradle 打包调试 APK。
+#
+# 关键事实：
 # 1. pubspec.yaml 在 app/ 目录，flutter pub get 必须在 app/ 里跑，根目录没有 pubspec。
 # 2. 版本对齐官方 CI：Flutter 3.47.7、JDK 17、Gradle 9.3.1，避免版本漂移。
 # 3. 仓库没有 gradlew，Gradle 由 gradle/actions/setup-gradle 提供。
-# 4. debug 模式不需要签名密钥、companion 素材；runtime 根文件系统已纳入构建（见对应步骤）。
-# 5. 产物路径：app/build/app/outputs/flutter-apk/app-arm64-debug.apk。
+# 4. runtime 产物路径：runtime/out/arm64-v8a/{assets,jniLibs}。
+# 5. debug APK 产物：app/build/app/outputs/flutter-apk/app-arm64-debug.apk。
 name: Build Debug APK (arm64)
 
 on:
@@ -25,8 +29,40 @@ env:
   GRADLE_OPTS: -Xmx2048m -XX:MaxMetaspaceSize=640m -XX:ReservedCodeCacheSize=256m -Dorg.gradle.daemon=false -Dorg.gradle.vfs.watch=false -Dorg.gradle.workers.max=2
 
 jobs:
-  build:
+  runtime:
+    name: Build bundled runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore runtime download cache
+        id: runtime-cache
+        uses: actions/cache@v4
+        with:
+          path: runtime/.cache
+          key: runtime-downloads-v1-${{ runner.os }}-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: |
+            runtime-downloads-v1-${{ runner.os }}-
+
+      - name: Build bundled runtime (arm64-v8a)
+        run: bash runtime/build-runtime.sh arm64-v8a
+
+      - name: Verify runtime bundle
+        run: python3 -I tooling/check_runtime_bundle.py arm64
+
+      - name: Upload runtime artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-arm64-v8a
+          path: runtime/out/arm64-v8a
+          retention-days: 14
+          if-no-files-found: error
+
+  apk:
     name: Build debug arm64 APK
+    needs: runtime
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -56,14 +92,6 @@ jobs:
           restore-keys: |
             pub-cache-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-
 
-      - name: Cache runtime rootfs downloads
-        uses: actions/cache@v4
-        with:
-          path: runtime/.cache
-          key: runtime-cache-v1-${{ runner.os }}-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
-          restore-keys: |
-            runtime-cache-v1-${{ runner.os }}-
-
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -75,11 +103,14 @@ jobs:
           flutter pub get --enforce-lockfile
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
 
-      # 打包完整 Agent 运行时（Termux + Node 根文件系统、proot 等原生库）。
-      # 产物落在 runtime/out/arm64-v8a，Gradle 打包 APK 时自动收进 assets 和 jniLibs。
-      # 首次下载量较大、耗时较长；runtime/.cache 已做缓存，重跑会快很多。
-      - name: Build bundled runtime (arm64-v8a)
-        run: bash runtime/build-runtime.sh arm64-v8a
+      - name: Download runtime artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: runtime-arm64-v8a
+          path: runtime/out/arm64-v8a
+
+      - name: Verify downloaded runtime bundle
+        run: python3 -I tooling/check_runtime_bundle.py arm64
 
       - name: Build debug APK (arm64)
         run: bash tooling/build-apk.sh --debug -f arm64
