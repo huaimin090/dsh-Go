@@ -180,6 +180,8 @@ if ! command -v flutter >/dev/null 2>&1; then
   [[ -f $ROOT/tooling/env.sh ]] && source "$ROOT/tooling/env.sh"
   command -v flutter >/dev/null 2>&1 || die "flutter is not on PATH"
 fi
+# The app project already mirrors Maven; flutter_tools/gradle does not.
+bash "$ROOT/tooling/patch-flutter-gradle-mirrors.sh"
 # The companion pack (docs/design/companion.md); a fresh checkout has none.
 ((companion)) && [[ $mode == release ]] || companion=0
 if ((companion)) && [[ ! -f $APP/assets/companion/whale-girl.zip ]]; then
