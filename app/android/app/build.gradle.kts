@@ -42,14 +42,14 @@ abstract class VariantResources : DefaultTask() {
 
     @TaskAction
     fun write() {
-        val main = "android:targetPackage=\"io.github.ccch1mneyyy.dsh_app\""
+        val main = "android:targetPackage=\"cn.huaimin.agentbox\""
         val text = sourceShortcuts.get().asFile.readText()
         check(main in text) { "shortcuts.xml no longer names the package as $main" }
         val root = outputDir.get().asFile
         val xmlDir = root.resolve("xml")
         xmlDir.mkdirs()
         xmlDir.resolve("shortcuts.xml").writeText(
-            text.replace(main, "android:targetPackage=\"io.github.ccch1mneyyy.dsh_app${suffix.get()}\""))
+            text.replace(main, "android:targetPackage=\"cn.huaimin.agentbox${suffix.get()}\""))
         if (generateRunIconBackground.get()) {
             val drawableDir = root.resolve("drawable")
             drawableDir.mkdirs()
@@ -101,7 +101,7 @@ fun buildMinuteVersionCode(): Int {
 }
 
 android {
-    namespace = "io.github.ccch1mneyyy.dsh_app"
+    namespace = "cn.huaimin.agentbox"
     compileSdk = flutter.compileSdkVersion
     // The device tests under src/androidTest are AndroidTestCase tests; these platform libraries
     // carry that API (no longer in android.jar). Device-test classpath only.
@@ -119,12 +119,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.ccch1mneyyy.dsh_app"
+        applicationId = "cn.huaimin.agentbox"
         if (variantSuffix.isNotEmpty()) applicationIdSuffix = variantSuffix
         manifestPlaceholders["appLabel"] = when {
-            runBuild -> "DSH Run"
-            sideBuild -> "DSH Go 测试"
-            else -> "DSH Go"
+            runBuild -> "怀民 AgentBox 预览"
+            sideBuild -> "怀民 AgentBox 测试"
+            else -> "怀民 AgentBox"
         }
         // java.nio.file (symlinks while unpacking the rootfs) needs API 26.
         minSdk = 26
