@@ -5,7 +5,7 @@
 # 1. pubspec.yaml 在 app/ 目录，flutter pub get 必须在 app/ 里跑，根目录没有 pubspec。
 # 2. 版本对齐官方 CI：Flutter 3.47.7、JDK 17、Gradle 9.3.1，避免版本漂移。
 # 3. 仓库没有 gradlew，Gradle 由 gradle/actions/setup-gradle 提供。
-# 4. debug 模式不需要签名密钥、companion 素材；runtime 根文件系统为可选项（见注释步骤）。
+# 4. debug 模式不需要签名密钥、companion 素材；runtime 根文件系统已纳入构建（见对应步骤）。
 # 5. 产物路径：app/build/app/outputs/flutter-apk/app-arm64-debug.apk。
 name: Build Debug APK (arm64)
 
@@ -28,7 +28,7 @@ jobs:
   build:
     name: Build debug arm64 APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -56,6 +56,14 @@ jobs:
           restore-keys: |
             pub-cache-${{ runner.os }}-${{ runner.arch }}-${{ env.FLUTTER_VERSION }}-
 
+      - name: Cache runtime rootfs downloads
+        uses: actions/cache@v4
+        with:
+          path: runtime/.cache
+          key: runtime-cache-v1-${{ runner.os }}-${{ hashFiles('runtime/build-runtime.sh', 'runtime/locks/**') }}
+          restore-keys: |
+            runtime-cache-v1-${{ runner.os }}-
+
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -67,11 +75,11 @@ jobs:
           flutter pub get --enforce-lockfile
           printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$FLUTTER_ROOT" > android/local.properties
 
-      # 可选：打包完整 Agent 运行时（Termux + Node 根文件系统，下载量大、耗时较长）。
-      # 注释掉时，构建出的 debug APK 只有 UI，运行时 / Agent 能力不可用；
-      # 想在手机上真正跑起智能体，再取消下面两行注释。
-      # - name: Build bundled runtime (arm64-v8a)
-      #   run: bash runtime/build-runtime.sh arm64-v8a
+      # 打包完整 Agent 运行时（Termux + Node 根文件系统、proot 等原生库）。
+      # 产物落在 runtime/out/arm64-v8a，Gradle 打包 APK 时自动收进 assets 和 jniLibs。
+      # 首次下载量较大、耗时较长；runtime/.cache 已做缓存，重跑会快很多。
+      - name: Build bundled runtime (arm64-v8a)
+        run: bash runtime/build-runtime.sh arm64-v8a
 
       - name: Build debug APK (arm64)
         run: bash tooling/build-apk.sh --debug -f arm64
