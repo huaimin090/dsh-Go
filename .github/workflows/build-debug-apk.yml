@@ -19,8 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  issues: write
+  contents: write
 
 env:
   FLUTTER_VERSION: 3.47.7
@@ -55,20 +54,16 @@ jobs:
       - name: Record runtime build failure
         if: failure()
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          {
-            echo "## Runtime build failure (#${{ github.run_number }})"
-            echo
-            echo '```'
-            tail -n 150 runtime-build.log
-            echo '```'
-          } > runtime-failure-body.md
-          gh issue create \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Runtime build failure #${{ github.run_number }}" \
-            --body-file runtime-failure-body.md
+          mkdir -p .ci-logs
+          tail -n 300 runtime-build.log > .ci-logs/runtime-build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .ci-logs/runtime-build.log
+          git commit -m "ci: record runtime failure log"
+          git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
 
       - name: Verify runtime bundle
         run: python3 -I tooling/check_runtime_bundle.py arm64
