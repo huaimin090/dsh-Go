@@ -96,6 +96,8 @@ fi
 # Build number: the build minute unless given.
 if [[ -z $code ]]; then
   code=$(python3 "$ROOT/tooling/build_number.py")
+  # AgentBox 二创版：必须高于 Kotlin 1.2.4 的 12304000，避免降级安装。
+  if (( code < 13000000 )); then code=13000000; fi
 else
   [[ $code =~ ^[0-9]+$ ]] || die "build number is a positive integer: $code"
   python3 "$ROOT/tooling/build_number.py" --check "$code" || exit 1
