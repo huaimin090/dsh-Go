@@ -47,7 +47,19 @@ jobs:
             runtime-downloads-v1-${{ runner.os }}-
 
       - name: Build bundled runtime (arm64-v8a)
-        run: bash runtime/build-runtime.sh arm64-v8a
+        run: |
+          set -o pipefail
+          bash runtime/build-runtime.sh arm64-v8a 2>&1 | tee runtime-build.log
+
+      - name: Record runtime build failure
+        if: failure()
+        run: |
+          {
+            echo "## Runtime build failure"
+            echo '```'
+            tail -n 150 runtime-build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify runtime bundle
         run: python3 -I tooling/check_runtime_bundle.py arm64
